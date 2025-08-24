@@ -22,6 +22,8 @@ class Dazzler:
         
         self.xtal_width = 8500
         self.N=2**16
+        # lambda axis for spectrum display and calculation
+        self.lambda_axis = np.linspace(700,900,num=1000)
         # load dazzler settings
         self.load_file(filepath)
 
@@ -36,6 +38,7 @@ class Dazzler:
             E_w = np.sqrt(S_w)
         self.w = w
         self.E_w = E_w
+        
         
         
 
@@ -73,7 +76,7 @@ class Dazzler:
         N = len(w)
         phi_w = self.gather_phi(w,w_0,new_settings)
 
-        S_lambdaTemp, lambdaTemp = omega2lambda(w,Amp_w)
+        lambdaTemp, S_lambdaTemp  = omega2lambda(w,Amp_w)
         S_lambda_fun = interpolate.interp1d(lambdaTemp,S_lambdaTemp,kind='linear')
         S_lambda = S_lambda_fun(lam)
         S_lambda_norm = 1./S_lambda.max()
@@ -89,13 +92,13 @@ class Dazzler:
         S_w_filt = np.abs(E_w_filt**2)
         
 
-        S_lambdaTemp_filt,lambdaTemp = omega2lambda(w,S_w_filt)
+        lambdaTemp, S_lambdaTemp_filt = omega2lambda(w,S_w_filt)
         S_lambda_filt_fun = interpolate.interp1d(lambdaTemp,S_lambdaTemp_filt,kind='linear')
         S_lambda_filt = S_lambda_filt_fun(lam)*S_lambda_norm           
         
         return lam,S_lambda_filt,S_lambda,t,E_t
 
-    def calc_spectrum_error(self,l,S_l):
+    def calc_spectrum_error(self,l=None,S_l=None):
         """Calculates the transmission error for a given spectrum
         Arguments:
             l: the wavelength axis in nm
@@ -104,6 +107,9 @@ class Dazzler:
         Returns: 
             S_trans_error: The RMS weighted error between the input and output spectrum
         """
+        if l is None:
+            l, S_l = self.get_spectrum_wavelength()
+
         (lam,S_lambda_filt,S_lambda,t,E_t) = self.calc_acoustic()
         S_l_fun = interpolate.interp1d(l,S_l,kind='linear',bounds_error=False, fill_value=0)
         S_l_pulse = S_l_fun(lam)
@@ -111,17 +117,27 @@ class Dazzler:
         S_trans_error = np.sqrt(np.sum(((S_lambda_filt-S_lambda)**2)*S_l_pulse)/np.sum(S_l_pulse))
         return S_trans_error
 
-    def optimise_delay(self,l,S_l):
+
+    def get_spectrum_wavelength(self):
+        S_w = np.abs(self.E_w**2)
+        l, S_l = omega2lambda(self.w,S_w,l_axis=self.lambda_axis,dazzler_style=True)
+        return l, S_l
+        
+
+    def optimise_delay(self,l=None,S_l=None):
         """Finds the optimal delay for minimising the transmitted spectrum error 
         and sets the current delay to this value
         Arguments:
-            l: the wavelength axis in nm
-            S_l: in input spectrum
+            l:(optional) the wavelength axis in nm
+            S_l:(optional) in input spectrum
 
         Returns: 
             delay: The optimised delay
             S_trans_error: the transmitted spectrum error for this delay
         """
+        if l is None:
+            l, S_l = self.get_spectrum_wavelength()
+            
         def err_fun(delay):
             self.new_settings['delay'] = delay
             return self.calc_spectrum_error(l,S_l)
@@ -274,6 +290,9 @@ class Dazzler:
         self.pulse_settings = load_dazzler_file(filepath)
 
     def plot_dazzler(self,l=None,S_l=None):
+        if l is None:
+            l, S_l = self.get_spectrum_wavelength()
+
         # set up figure
         fh, (ax1, ax2) = plt.subplots(1,2,figsize=(8,3),dpi=100,tight_layout=True)
         lam,S_lambda_filt,S_lambda,t,E_t = self.calc_acoustic()
@@ -284,10 +303,10 @@ class Dazzler:
         ax1.set_xlabel('Time [ fs ]')
         ax1.set_ylabel('Dazzler wave')
                 
-        ax2.plot(lam,S_lambda_filt,label='clipped')
-        ax2.plot(lam,S_lambda,label='nominal')
+        ax2.plot(lam,S_lambda_filt,'r-',label='clipped')
+        ax2.plot(lam,S_lambda,'k',label='nominal')
         if l is not None:
-            ax2.plot(l,S_l,label='Laser')
+            ax2.plot(l,S_l/np.max(S_l),'b-',label='Laser')
         ax2.set_ylim((0,1.0))
         ax2.yaxis.tick_right()
         ax2.yaxis.set_label_position("right")
@@ -310,7 +329,7 @@ class Dazzler:
         ax1.set_xlabel(r'$\omega$ [rad fs$^{-1}$]')
         ax1.set_ylabel(r'$S(\omega)$ [J / (rad fs$^{-1}$)]')
         ax1_2 = ax1.twinx()
-        ax1_2.plot(self.new_pulse_phi,'r-')
+        ax1_2.plot(self.w,self.new_pulse_phi,'r-')
         ax1_2.set_ylabel(r'$\phi(\omega)$ ')
         ax1_2.tick_params(axis='y', colors='red')
         ax1_2.spines['right'].set_color('red')

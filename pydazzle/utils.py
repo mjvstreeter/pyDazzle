@@ -43,7 +43,7 @@ def omega2lambda(w,S_w,l_axis = None, axis=0, dazzler_style=True):
         f_l = interpolate.interp1d(L, S_w*(w**2)/(2*np.pi*299.792),axis=axis)
     
     S_l = f_l(l_axis)
-    return S_l, l_axis
+    return l_axis, S_l
 
 def lambda2omega(l,S_l,w_axis=None, axis=0, dazzler_style=True):
     """ Convert function of angular frequency to function of wavelength
@@ -69,8 +69,8 @@ def lambda2omega(l,S_l,w_axis=None, axis=0, dazzler_style=True):
             function of frequency and frequency axis in nm
     """
     # use fact that funtions are symmetric
-    S_w, w_axis = omega2lambda(l,S_l,w_axis = w_axis, axis=axis, dazzler_style=dazzler_style)
-    return S_w, w_axis
+    w_axis, S_w = omega2lambda(l,S_l,w_axis = w_axis, axis=axis, dazzler_style=dazzler_style)
+    return w_axis, S_w
 
 def E_w2E_t(E_w):
     """ Inverse Fourier relationship with shift
